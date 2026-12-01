@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bullet Sheet — трекер привычек на месяц</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #fafafa;
+    color: #222;
+  }
+  header { padding: 16px 20px; max-width: 1100px; margin: 0 auto; }
+  .nav { display: inline-flex; align-items: center; gap: 8px; }
+  .nav h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+  button {
+    border: 1px solid #ccc; background: #fff; border-radius: 8px;
+    padding: 6px 12px; cursor: pointer; font-size: 14px;
+  }
+  button:hover { background: #f0f0f0; }
+  .wrap { overflow-x: auto; padding: 0 20px 40px; scrollbar-width: none; }
+  .wrap::-webkit-scrollbar { display: none; }
+  #sheet {
+    display: grid; gap: 4px;
+    width: 100%;
+    max-width: 1100px; margin: 0 auto;
+  }
+  .dayhead {
+    text-align: center; font-size: 12px; color: #888;
+    padding: 4px 0;
+  }
+  .dayhead.weekend { color: #d04545; }
+
+  /* строка: шевроны слева + белая плашка */
+  .row {
+    display: flex; align-items: center; gap: 6px;
+  }
+  .row .rowlabel { flex: 1; min-width: 0; }
+  .pct {
+    width: 40px; flex: none; text-align: right;
+    font-size: 11px; font-weight: 600;
+    color: #999;
+    font-variant-numeric: tabular-nums;
+  }
+  .pct.full { color: #1a9c4b; }
+
+  .handles {
+    display: flex; flex-direction: column; align-items: center;
+    width: 14px; flex: none;
+    visibility: hidden;
+  }
+  .row:hover .handles,
+  .row.editing .handles { visibility: visible; }
+  .handles button {
+    border: none; background: none; padding: 3px 0;
+    font-size: 11px; line-height: 1.1;
+    color: #999; cursor: pointer;
+  }
+  .handles button:hover { color: #333; }
+  .handles button img { width: 12px; height: 8px; display: block; }
+
+  .rowlabel {
+    display: flex; align-items: center; gap: 4px;
+    background: #fff; border: 1px solid #e4e4e4; border-radius: 8px;
+    padding: 4px 8px; height: 44px;
+  }
+  .rowlabel .text {
+    flex: 1; font-size: 14px; line-height: 1.4;
+    cursor: text; min-width: 0; overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .rowlabel .text.empty { color: #bbb; }
+  .rowlabel input {
+    display: none; border: none; outline: none; flex: 1;
+    font-size: 14px; background: transparent; min-width: 0;
+  }
+  .rowlabel.editing input { display: block; }
+  .rowlabel.editing .text { display: none; }
+  .rowlabel .ok {
+    display: none; border: none; background: none;
+    color: #111; cursor: pointer; padding: 0 4px; font-size: 14px;
+  }
+  .rowlabel.editing .ok { display: block; }
+  .rowlabel .del {
+    visibility: hidden; border: none; background: none;
+    color: #bbb; cursor: pointer; padding: 0 4px; font-size: 14px;
+  }
+  .rowlabel:hover:not(.editing) .del { visibility: visible; }
+  .cell {
+    display: flex; align-items: center; justify-content: center;
+    height: 44px; cursor: pointer;
+  }
+  .cell .dot {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid #b9b9b9; background: #fff;
+    transition: background .12s, border-color .12s;
+  }
+  .cell:hover .dot { border-color: #333; }
+  .cell.on .dot { background: #111; border-color: #111; }
+  .cell.weekend .dot { background: #f4f4f4; }
+  .cell.on.weekend .dot { background: #111; border-color: #111; }
+  .addrow { padding: 4px 8px; }
+  .addrow button {
+    border: 1px dashed #bbb; background: none;
+    border-radius: 8px; padding: 8px 14px;
+    font-size: 14px; color: #555; cursor: pointer;
+  }
+  .addrow button:hover { background: #f0f0f0; border-color: #888; color: #111; }
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <button id="prev">‹</button>
+    <h1 id="monthName"></h1>
+    <button id="next">›</button>
+  </div>
+</header>
+<div class="wrap"><div id="sheet"></div></div>
+
+<script>
+const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь",
+                "Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+const DOW   = ["вс","пн","вт","ср","чт","пт","сб"];
+const KEY   = "bullet-sheet";
+
+function monthKey(d) { return d.getFullYear() + "-" + (d.getMonth() + 1); }
+function uid() { return Math.random().toString(36).slice(2, 9); }
+
+function defaultState() {
+  const now = new Date();
+  const mk = monthKey(now);
+  const labels = ["Зарядка", "Чтение", "Сон до 23:00"]
+    .map(t => ({ id: uid(), text: t }));
+  return {
+    current: mk,
+    sheets: { [mk]: { labels, cells: {} } }
+  };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return defaultState();
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+let state = load();
+let editingId = null;
+
+function sheet(mk, src) {
+  if (!state.sheets[mk]) {
+    const from = state.sheets[src];
+    const labels = (from ? from.labels : [])
+      .map(l => ({ id: uid(), text: l.text }));
+    state.sheets[mk] = { labels, cells: {} };
+  }
+  return state.sheets[mk];
+}
+
+function prevMonthKey(mk) {
+  let [y, m] = mk.split("-").map(Number);
+  m--;
+  if (m < 1) { m = 12; y--; }
+  return y + "-" + m;
+}
+
+function pctOf(s, id, n) {
+  const filled = Object.keys(s.cells[id] || {}).length;
+  return n ? Math.round(filled / n * 100) : 0;
+}
+
+function render() {
+  const mk = state.current;
+  const [y, m] = mk.split("-").map(Number);
+  const s = sheet(mk, prevMonthKey(mk));
+  const n = new Date(y, m, 0).getDate();
+
+  document.getElementById("monthName").textContent = MONTHS[m - 1] + " " + y;
+
+  const grid = document.getElementById("sheet");
+  grid.style.gridTemplateColumns =
+    "minmax(140px,200px) repeat(" + n + ", minmax(0,1fr))";
+
+  let html = '<div class="corner"></div>';
+  for (let d = 1; d <= n; d++) {
+    const w = new Date(y, m - 1, d).getDay();
+    const wk = (w === 0 || w === 6) ? " weekend" : "";
+    html += '<div class="dayhead' + wk + '">' + d +
+            '<br><span style="font-size:10px">' + DOW[w] + '</span></div>';
+  }
+
+  s.labels.forEach(l => {
+    const editing = l.id === editingId;
+    const rowCls = "row" + (editing ? " editing" : "");
+    const esc = l.text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const textHtml = esc ? esc : '<span class="empty">добавить название…</span>';
+
+    const pct = pctOf(s, l.id, n);
+    const pctCls = "pct" + (pct === 100 ? " full" : "");
+    html += '<div class="' + rowCls + '" data-id="' + l.id + '">' +
+            '<div class="' + pctCls + '">' + pct + '%</div>' +
+            '<div class="handles">' +
+            '<button class="up" data-id="' + l.id + '" title="выше"><img src="arrow-up.png" alt=""></button>' +
+            '<button class="down" data-id="' + l.id + '" title="ниже"><img src="arrow-down.png" alt=""></button>' +
+            '</div>' +
+            '<div class="rowlabel" data-id="' + l.id + '">';
+
+    if (editing) {
+      html += '<input value="' + esc + '" data-id="' + l.id + '">' +
+              '<button class="ok" data-id="' + l.id + '" title="готово">✓</button>';
+    } else {
+      html += '<span class="text' + (esc ? "" : " empty") +
+              '" data-id="' + l.id + '">' + textHtml + '</span>' +
+              '<button class="del" data-id="' + l.id + '" title="удалить">✕</button>';
+    }
+
+    html += '</div></div>';
+
+    for (let d = 1; d <= n; d++) {
+      const w = new Date(y, m - 1, d).getDay();
+      const wk = (w === 0 || w === 6) ? " weekend" : "";
+      const on = s.cells[l.id] && s.cells[l.id][d] ? " on" : "";
+      html += '<div class="cell' + on + wk + '" data-id="' + l.id +
+              '" data-day="' + d + '"><span class="dot"></span></div>';
+    }
+  });
+
+  html += '<div class="addrow"><button class="addbtn">+ Добавить</button></div>';
+
+  grid.innerHTML = html;
+
+  const inp = grid.querySelector(".rowlabel.editing input");
+  if (inp) { inp.focus(); inp.select(); }
+}
+
+function commit() {
+  const inp = document.querySelector(".rowlabel.editing input");
+  if (inp) {
+    const s = sheet(state.current, prevMonthKey(state.current));
+    const l = s.labels.find(x => x.id === inp.dataset.id);
+    if (l) l.text = inp.value.trim();
+    save();
+  }
+  editingId = null;
+  render();
+}
+
+function cancel() {
+  editingId = null;
+  render();
+}
+
+const grid = document.getElementById("sheet");
+
+grid.addEventListener("click", e => {
+  const [yy, mm] = state.current.split("-").map(Number);
+  const n = new Date(yy, mm, 0).getDate();
+  const del = e.target.closest(".del");
+  if (del) {
+    const s = sheet(state.current, prevMonthKey(state.current));
+    s.labels = s.labels.filter(l => l.id !== del.dataset.id);
+    delete s.cells[del.dataset.id];
+    save();
+    render();
+    return;
+  }
+
+  const addBtn = e.target.closest(".addbtn");
+  if (addBtn) {
+    const s = sheet(state.current, prevMonthKey(state.current));
+    const l = { id: uid(), text: "" };
+    s.labels.push(l);
+    save();
+    editingId = l.id;
+    render();
+    return;
+  }
+
+  const move = e.target.closest(".up, .down");
+  if (move) {
+    const s = sheet(state.current, prevMonthKey(state.current));
+    const id = move.dataset.id;
+    // если строка сейчас редактируется — сохраняем набранный текст перед переносом
+    if (editingId === id) {
+      const inp = grid.querySelector(".rowlabel.editing input");
+      if (inp) {
+        const cur = s.labels.find(x => x.id === id);
+        if (cur) { cur.text = inp.value.trim(); save(); }
+      }
+    }
+    const i = s.labels.findIndex(l => l.id === id);
+    const dir = move.classList.contains("up") ? -1 : 1;
+    const j = i + dir;
+    if (j >= 0 && j < s.labels.length) {
+      const tmp = s.labels[i];
+      s.labels[i] = s.labels[j];
+      s.labels[j] = tmp;
+      save();
+      render();
+    }
+    return;
+  }
+
+  const ok = e.target.closest(".ok");
+  if (ok) { commit(); return; }
+
+  const txt = e.target.closest(".text");
+  if (txt) {
+    if (editingId && editingId !== txt.dataset.id) { editingId = null; }
+    editingId = txt.dataset.id;
+    render();
+    return;
+  }
+
+  const cell = e.target.closest(".cell");
+  if (!cell) return;
+  const s = sheet(state.current, prevMonthKey(state.current));
+  const id = cell.dataset.id, day = cell.dataset.day;
+  s.cells[id] = s.cells[id] || {};
+  if (s.cells[id][day]) delete s.cells[id][day];
+  else s.cells[id][day] = 1;
+  cell.classList.toggle("on");
+  const pctEl = grid.querySelector('.row[data-id="' + id + '"] .pct');
+  if (pctEl) {
+    const p = pctOf(s, id, n);
+    pctEl.textContent = p + "%";
+    pctEl.classList.toggle("full", p === 100);
+  }
+  save();
+});
+
+grid.addEventListener("keydown", e => {
+  if (e.target.tagName !== "INPUT") return;
+  if (e.key === "Enter") { e.preventDefault(); commit(); }
+  if (e.key === "Escape") { e.preventDefault(); cancel(); }
+});
+
+// клик мимо строки закрывает редактирование; клики по шевронам не считаются «мимо»
+document.addEventListener("click", e => {
+  if (!editingId) return;
+  if (e.target.closest(".rowlabel") || e.target.closest(".handles")) return;
+  commit();
+});
+
+document.getElementById("prev").addEventListener("click", () => shiftMonth(-1));
+document.getElementById("next").addEventListener("click", () => shiftMonth(1));
+function shiftMonth(dir) {
+  if (editingId) { editingId = null; }
+  const [y, m] = state.current.split("-").map(Number);
+  let ny = y, nm = m + dir;
+  if (nm > 12) { nm = 1; ny++; }
+  if (nm < 1)  { nm = 12; ny--; }
+  state.current = ny + "-" + nm;
+  save();
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
