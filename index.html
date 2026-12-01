@@ -118,6 +118,25 @@
     font-size: 14px; color: #555; cursor: pointer;
   }
   .addrow button:hover { background: #f0f0f0; border-color: #888; color: #111; }
+  /* ── высота названий по содержимому: строк может быть больше двух ── */
+  .rowlabel {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 34px;          /* держит привычную высоту однострочной плашки */
+    overflow: visible;
+  }
+  .rowlabel .text {
+    max-height: none !important;
+    overflow: visible;
+    white-space: normal;
+    word-break: break-word;    /* длинные слова без пробелов тоже переносятся */
+  }
+  .row {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible;
+  }
+
 </style>
 </head>
 <body>
@@ -219,7 +238,8 @@ function render() {
             '<button class="up" data-id="' + l.id + '" title="выше"><img src="arrow-up.png" alt=""></button>' +
             '<button class="down" data-id="' + l.id + '" title="ниже"><img src="arrow-down.png" alt=""></button>' +
             '</div>' +
-            '<div class="rowlabel" data-id="' + l.id + '">';
+            '<div class="rowlabel' + (editing ? " editing" : "") +
+            '" data-id="' + l.id + '">';
 
     if (editing) {
       html += '<input value="' + esc + '" data-id="' + l.id + '">' +
