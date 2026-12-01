@@ -182,6 +182,15 @@
       padding: 2px 8px;
       border-radius: 6px;
     }
+    /* ── подсветка сегодняшнего дня ── */
+    .dayhead {
+      position: sticky; top: 0; z-index: 1;
+      background: #fafafa;          /* под липкой шапкой не просвечивают кружки */
+    }
+    .dayhead.today { color: #111; font-weight: 700; }
+    .dayhead.today span { color: #1a9c4b; }
+    .cell.today-col { background: rgba(17, 17, 17, .05); border-radius: 6px; }
+
 </style>
 </head>
 <body>
@@ -264,6 +273,10 @@ function render() {
   const [y, m] = mk.split("-").map(Number);
   const s = sheet(mk, prevMonthKey(mk));
   const n = new Date(y, m, 0).getDate();
+  const now = new Date();
+  const isCurMonth = (y === now.getFullYear() && m - 1 === now.getMonth());
+  const today = isCurMonth ? now.getDate() : 0;   // 0 = текущего месяца в сетке нет
+
 
   document.getElementById("monthName").textContent = MONTHS[m - 1] + " " + y;
 
@@ -275,8 +288,10 @@ function render() {
   for (let d = 1; d <= n; d++) {
     const w = new Date(y, m - 1, d).getDay();
     const wk = (w === 0 || w === 6) ? " weekend" : "";
-    html += '<div class="dayhead' + wk + '">' + d +
+    const th = (d === today) ? " today" : "";
+    html += '<div class="dayhead' + wk + th + '">' + d +
             '<br><span style="font-size:10px">' + DOW[w] + '</span></div>';
+
   }
 
   s.labels.forEach(l => {
@@ -312,8 +327,10 @@ function render() {
       const w = new Date(y, m - 1, d).getDay();
       const wk = (w === 0 || w === 6) ? " weekend" : "";
       const on = s.cells[l.id] && s.cells[l.id][d] ? " on" : "";
-      html += '<div class="cell' + on + wk + '" data-id="' + l.id +
+      const tc = (d === today) ? " today-col" : "";
+      html += '<div class="cell' + on + wk + tc + '" data-id="' + l.id +
               '" data-day="' + d + '"><span class="dot"></span></div>';
+
     }
   });
 
