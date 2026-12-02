@@ -190,7 +190,11 @@
     .dayhead.today { color: #111; font-weight: 700; }
     .dayhead.today span { color: #1a9c4b; }
     .cell.today-col { background: rgba(17, 17, 17, .05); border-radius: 6px; }
-
+    .nav .io {
+      font-size: 13px; padding: 5px 10px; border-radius: 8px;
+      border: 1px solid #ddd; background: #fff; color: #555;
+    }
+    .nav .io:hover { background: #f0f0f0; color: #111; border-color: #bbb; }
 </style>
 </head>
 <body>
@@ -208,6 +212,8 @@
     <button id="prev">‹</button>
     <h1 id="monthName"></h1>
     <button id="next">›</button>
+    <button id="exportBtn" title="Скачать резервную копию">Экспорт</button>
+    <button id="importBtn" title="Загрузить данные из файла">Импорт</button>
   </div>
 </header>
 <div class="wrap"><div id="sheet"></div></div>
@@ -463,6 +469,60 @@ function shiftMonth(dir) {
   save();
   render();
 }
+
+/* ── Экспорт / Импорт ── */
+const IO_KEY = "bullet-sheet";
+
+function doExport() {
+  const data = localStorage.getItem(IO_KEY);
+  if (!data) { alert("Данных пока нет — нечего экспортировать"); return; }
+  const d = new Date();
+  const pad = (x) => String(x).padStart(2, "0");
+  const fname = "bullet-sheet-" + d.getFullYear() + "-" +
+    pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".json";
+  const blob = new Blob([data], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fname;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function doImport() {
+  const inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = ".json,application/json";
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    f.text().then(t => {
+      let parsed;
+      try { parsed = JSON.parse(t); }
+      catch (e) { alert("Файл повреждён или это не JSON:\n" + e.message); return; }
+      // проверка структуры: ожидаем объект с sheets
+      if (!parsed || typeof parsed !== "object" ||
+          typeof parsed.sheets !== "object" || !parsed.current) {
+        alert("Это не файл трекера: внутри нет полей sheets/current.\nИмпорт отменён, данные не тронуты.");
+        return;
+      }
+      const d = new Date();
+      const cur = parsed.current || (d.getFullYear() + "-" + (d.getMonth() + 1));
+      const labels = (parsed.sheets[cur] && parsed.sheets[cur].labels || []).length;
+      const ok = confirm(
+        "Заменить все текущие записи данными из файла?\n\n" +
+        "В файле: месяц " + cur + ", привычек в нём: " + labels + ".\n" +
+        "Текущие данные на этой странице будут перезаписаны."
+      );
+      if (!ok) return;
+      localStorage.setItem(IO_KEY, JSON.stringify(parsed));
+      location.reload();
+    }).catch(e => alert("Не удалось прочитать файл: " + e.message));
+  };
+  inp.click();
+}
+
+document.getElementById("exportBtn").addEventListener("click", doExport);
+document.getElementById("importBtn").addEventListener("click", doImport);
 
 render();
 </script>
