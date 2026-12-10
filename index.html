@@ -43,7 +43,7 @@
   }
   .dayhead.weekend { color: #d04545; }
 
-  /* строка: шевроны слева + белая плашка */
+  /* строка: ручка перетаскивания слева + белая плашка */
   .row {
     display: flex; align-items: center; gap: 6px;
   }
@@ -57,7 +57,7 @@
   .pct.full { color: #1a9c4b; }
 
   .handles {
-    display: flex; flex-direction: column; align-items: center;
+    display: flex; align-items: center; justify-content: center;
     width: 14px; flex: none;
     visibility: hidden;
   }
@@ -65,11 +65,11 @@
   .row.editing .handles { visibility: visible; }
   .handles button {
     border: none; background: none; padding: 3px 0;
-    font-size: 11px; line-height: 1.1;
-    color: #999; cursor: pointer;
+    font-size: 13px; line-height: 1.1;
+    color: #999; cursor: grab;
   }
+  .handles button:active { cursor: grabbing; }
   .handles button:hover { color: #333; }
-  .handles button img { width: 12px; height: 8px; display: block; }
 
   .rowlabel {
     display: flex; align-items: center; gap: 4px;
@@ -101,16 +101,28 @@
   .cell {
     display: flex; align-items: center; justify-content: center;
     height: 44px; cursor: pointer;
+    overflow: hidden;
   }
   .cell .dot {
     width: 22px; height: 22px; border-radius: 50%;
     border: 2px solid #b9b9b9; background: #fff;
     transition: background .12s, border-color .12s;
+    position: relative;
   }
   .cell:hover .dot { border-color: #333; }
   .cell.on .dot { background: #111; border-color: #111; }
   .cell.weekend .dot { background: #f4f4f4; }
   .cell.on.weekend .dot { background: #111; border-color: #111; }
+
+  /* ── белая метка внутри чёрной точки: у ячейки есть комментарий ── */
+  .cell .dot .mark {
+    display: none;
+    position: absolute; left: 50%; top: 50%;
+    width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;
+    border-radius: 50%; background: #fff;
+  }
+  .cell.has-comment .dot .mark { display: block; }
+
   .addrow { padding: 4px 8px; }
   .addrow button {
     border: 1px dashed #bbb; background: none;
@@ -195,6 +207,44 @@
       border: 1px solid #ddd; background: #fff; color: #555;
     }
     .nav .io:hover { background: #f0f0f0; color: #111; border-color: #bbb; }
+
+    /* ── drag and drop ── */
+    .row.dragging { opacity: .45; }
+    .row.drop-before { box-shadow: 0 -3px 0 0 #1a9c4b; }
+    .row.drop-after  { box-shadow: 0  3px 0 0 #1a9c4b; }
+
+    /* ── модалка комментария ── */
+    #comment-overlay {
+      display: none; position: fixed; inset: 0; z-index: 2000;
+      background: rgba(0, 0, 0, .35);
+      align-items: center; justify-content: center;
+    }
+    .comment-modal {
+      background: #fff; border-radius: 12px; padding: 18px;
+      width: 300px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+    }
+    .comment-modal .cm-title {
+      font-size: 14px; font-weight: 600; margin-bottom: 10px;
+    }
+    .comment-modal input {
+      width: 100%; border: 1px solid #ccc; border-radius: 8px;
+      padding: 8px 10px; font: inherit; font-size: 14px;
+      outline: none;
+    }
+    .comment-modal input:focus { border-color: #111; }
+    .comment-modal .cm-btns { display: flex; gap: 8px; margin-top: 12px; }
+    .comment-modal .cm-btns button { flex: 1; font-size: 13px; padding: 7px 4px; }
+    #comment-remove { color: #d04545; }
+
+    #mobile-block {
+      display: none;
+      position: fixed; inset: 0; z-index: 9999;
+      background: #fafafa;
+      padding: 40px 24px;
+      text-align: center;
+    }
+    #mobile-block h2 { font-size: 20px; margin: 0 0 12px; }
+    #mobile-block p  { font-size: 14px; color: #666; margin: 0; }
 </style>
 </head>
 <body>
@@ -216,11 +266,38 @@
     <button id="importBtn" title="Загрузить данные из файла">Импорт</button>
   </div>
 </header>
+<div id="mobile-block">
+  <h2>Только для десктопа</h2>
+  <p>Bullet Sheet работает на компьютере — откройте его на ПК или ноутбуке.</p>
+</div>
 <div class="wrap"><div id="sheet"></div></div>
+
+<!-- ── модалка комментария к отметке ── -->
+<div id="comment-overlay">
+  <div class="comment-modal">
+    <div class="cm-title">Комментарий к отметке</div>
+    <input id="comment-input" placeholder="Текст или число">
+    <div class="cm-btns">
+      <button id="comment-save">Сохранить</button>
+      <button id="comment-remove" title="Убрать точку и комментарий">Убрать отметку</button>
+      <button id="comment-cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
 <footer class="demo-footer">
   <code>git clone https://github.com/cyberlucky/bullet-sheet/</code>
 </footer>
 <script>
+const isMobile = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|Mobile/i
+  .test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && innerWidth < 900);
+
+if (isMobile) {
+  document.getElementById("mobile-block").style.display = "block";
+  document.body.style.overflow = "hidden"; // остальное не скроллится
+}
+
 const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь",
                 "Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 const DOW   = ["вс","пн","вт","ср","чт","пт","сб"];
@@ -228,6 +305,10 @@ const KEY   = "bullet-sheet";
 
 function monthKey(d) { return d.getFullYear() + "-" + (d.getMonth() + 1); }
 function uid() { return Math.random().toString(36).slice(2, 9); }
+function escHtml(v) {
+  return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                  .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 
 function defaultState() {
   const now = new Date();
@@ -251,6 +332,8 @@ function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
 
 let state = load();
 let editingId = null;
+let dragId = null;     // id строки, которую перетаскивают
+let dragRow = null;    // DOM-элемент перетаскиваемой строки
 
 function sheet(mk, src) {
   if (!state.sheets[mk]) {
@@ -272,6 +355,20 @@ function prevMonthKey(mk) {
 function pctOf(s, id, n) {
   const filled = Object.keys(s.cells[id] || {}).length;
   return n ? Math.round(filled / n * 100) : 0;
+}
+
+/* содержимое ячейки: точка / точка с белой меткой-комментарием / пусто */
+function dotHtml(v) {
+  if (v === undefined) return '<span class="dot"></span>';
+  if (v === 1) return '<span class="dot"></span>';
+  return '<span class="dot" title="' + escHtml(v) + '"><span class="mark"></span></span>';
+}
+
+function paintCell(cell, s, id, day) {
+  const v = (s.cells[id] || {})[day];
+  cell.classList.toggle("on", v !== undefined);
+  cell.classList.toggle("has-comment", v !== undefined && v !== 1);
+  cell.innerHTML = dotHtml(v);
 }
 
 function render() {
@@ -303,8 +400,7 @@ function render() {
   s.labels.forEach(l => {
     const editing = l.id === editingId;
     const rowCls = "row" + (editing ? " editing" : "");
-    const esc = l.text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const esc = escHtml(l.text);
     const textHtml = esc ? esc : '<span class="empty">добавить название…</span>';
 
     const pct = pctOf(s, l.id, n);
@@ -312,8 +408,7 @@ function render() {
     html += '<div class="' + rowCls + '" data-id="' + l.id + '">' +
             '<div class="' + pctCls + '">' + pct + '%</div>' +
             '<div class="handles">' +
-            '<button class="up" data-id="' + l.id + '" title="выше"><img src="arrow-up.png" alt=""></button>' +
-            '<button class="down" data-id="' + l.id + '" title="ниже"><img src="arrow-down.png" alt=""></button>' +
+            '<button class="grip" draggable="true" title="потянуть — изменить порядок">&#x2807;</button>' +
             '</div>' +
             '<div class="rowlabel' + (editing ? " editing" : "") +
             '" data-id="' + l.id + '">';
@@ -332,10 +427,12 @@ function render() {
     for (let d = 1; d <= n; d++) {
       const w = new Date(y, m - 1, d).getDay();
       const wk = (w === 0 || w === 6) ? " weekend" : "";
-      const on = s.cells[l.id] && s.cells[l.id][d] ? " on" : "";
       const tc = (d === today) ? " today-col" : "";
-      html += '<div class="cell' + on + wk + tc + '" data-id="' + l.id +
-              '" data-day="' + d + '"><span class="dot"></span></div>';
+      const v = s.cells[l.id] ? s.cells[l.id][d] : undefined;
+      const hc = (v !== undefined && v !== 1) ? " has-comment" : "";
+      const onCls = v !== undefined ? " on" : "";
+      html += '<div class="cell' + onCls + wk + tc + hc + '" data-id="' + l.id +
+              '" data-day="' + d + '">' + dotHtml(v) + '</div>';
 
     }
   });
@@ -365,11 +462,21 @@ function cancel() {
   render();
 }
 
+function updatePct(id) {
+  const s = sheet(state.current, prevMonthKey(state.current));
+  const [yy, mm] = state.current.split("-").map(Number);
+  const n = new Date(yy, mm, 0).getDate();
+  const pctEl = grid.querySelector('.row[data-id="' + id + '"] .pct');
+  if (pctEl) {
+    const p = pctOf(s, id, n);
+    pctEl.textContent = p + "%";
+    pctEl.classList.toggle("full", p === 100);
+  }
+}
+
 const grid = document.getElementById("sheet");
 
 grid.addEventListener("click", e => {
-  const [yy, mm] = state.current.split("-").map(Number);
-  const n = new Date(yy, mm, 0).getDate();
   const del = e.target.closest(".del");
   if (del) {
     const s = sheet(state.current, prevMonthKey(state.current));
@@ -391,31 +498,6 @@ grid.addEventListener("click", e => {
     return;
   }
 
-  const move = e.target.closest(".up, .down");
-  if (move) {
-    const s = sheet(state.current, prevMonthKey(state.current));
-    const id = move.dataset.id;
-    // если строка сейчас редактируется — сохраняем набранный текст перед переносом
-    if (editingId === id) {
-      const inp = grid.querySelector(".rowlabel.editing input");
-      if (inp) {
-        const cur = s.labels.find(x => x.id === id);
-        if (cur) { cur.text = inp.value.trim(); save(); }
-      }
-    }
-    const i = s.labels.findIndex(l => l.id === id);
-    const dir = move.classList.contains("up") ? -1 : 1;
-    const j = i + dir;
-    if (j >= 0 && j < s.labels.length) {
-      const tmp = s.labels[i];
-      s.labels[i] = s.labels[j];
-      s.labels[j] = tmp;
-      save();
-      render();
-    }
-    return;
-  }
-
   const ok = e.target.closest(".ok");
   if (ok) { commit(); return; }
 
@@ -427,21 +509,32 @@ grid.addEventListener("click", e => {
     return;
   }
 
-  const cell = e.target.closest(".cell");
+    const cell = e.target.closest(".cell");
   if (!cell) return;
   const s = sheet(state.current, prevMonthKey(state.current));
   const id = cell.dataset.id, day = cell.dataset.day;
   s.cells[id] = s.cells[id] || {};
-  if (s.cells[id][day]) delete s.cells[id][day];
-  else s.cells[id][day] = 1;
-  cell.classList.toggle("on");
-  const pctEl = grid.querySelector('.row[data-id="' + id + '"] .pct');
-  if (pctEl) {
-    const p = pctOf(s, id, n);
-    pctEl.textContent = p + "%";
-    pctEl.classList.toggle("full", p === 100);
+  const cur = s.cells[id][day];
+
+  if (cur === 1) {
+    // обычная точка — снимаем кликом, как раньше
+    delete s.cells[id][day];
+    save();
+    paintCell(cell, s, id, day);
+    updatePct(id);
+    return;
   }
-  save();
+  // пустая ячейка ИЛИ ячейка с комментарием — открываем модалку
+  openCommentModal(id, day);
+});
+
+
+/* правый клик по ячейке — добавить/изменить комментарий */
+grid.addEventListener("contextmenu", e => {
+  const cell = e.target.closest(".cell");
+  if (!cell) return;
+  e.preventDefault();
+  openCommentModal(cell.dataset.id, cell.dataset.day);
 });
 
 grid.addEventListener("keydown", e => {
@@ -450,9 +543,145 @@ grid.addEventListener("keydown", e => {
   if (e.key === "Escape") { e.preventDefault(); cancel(); }
 });
 
-// клик мимо строки закрывает редактирование; клики по шевронам не считаются «мимо»
+/* ── модалка комментария ── */
+const overlay = document.getElementById("comment-overlay");
+const modalInput = document.getElementById("comment-input");
+let modalCtx = null; // {id, day}
+
+function openCommentModal(id, day) {
+  modalCtx = { id, day };
+  const s = sheet(state.current, prevMonthKey(state.current));
+  const v = s.cells[id] ? s.cells[id][day] : undefined;
+  modalInput.value = (v !== undefined && v !== 1) ? v : "";
+  overlay.style.display = "flex";
+  modalInput.focus();
+  modalInput.select();
+}
+
+function closeModal() {
+  overlay.style.display = "none";
+  modalCtx = null;
+}
+
+function saveComment() {
+  if (!modalCtx) return;
+  const { id, day } = modalCtx;
+  const raw = modalInput.value.trim();
+  const s = sheet(state.current, prevMonthKey(state.current));
+  s.cells[id] = s.cells[id] || {};
+  // пустой ввод = оставить обычную точку без комментария
+  s.cells[id][day] = raw === "" ? 1 : raw;
+  save();
+  closeModal();
+  render();
+}
+
+function removeMark() {
+  if (!modalCtx) return;
+  const { id, day } = modalCtx;
+  const s = sheet(state.current, prevMonthKey(state.current));
+  if (s.cells[id]) delete s.cells[id][day];
+  save();
+  closeModal();
+  render();
+}
+
+document.getElementById("comment-save").addEventListener("click", saveComment);
+document.getElementById("comment-remove").addEventListener("click", removeMark);
+document.getElementById("comment-cancel").addEventListener("click", closeModal);
+overlay.addEventListener("click", e => {
+  if (e.target === overlay) closeModal(); // клик по фону — отмена
+});
+modalInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); saveComment(); }
+  if (e.key === "Escape") { e.preventDefault(); closeModal(); }
+});
+
+/* ── drag and drop строк ── */
+function rowFromTarget(t) {
+  if (!(t instanceof Element)) return null;
+  const r = t.closest(".row");
+  if (r) return r;
+  const c = t.closest(".cell");
+  if (c) return grid.querySelector('.row[data-id="' + c.dataset.id + '"]');
+  return null;
+}
+
+function clearDropHints() {
+  grid.querySelectorAll(".row").forEach(r =>
+    r.classList.remove("drop-before", "drop-after", "dragging"));
+}
+
+grid.addEventListener("dragstart", e => {
+  if (!(e.target instanceof Element)) return;
+  const grip = e.target.closest(".grip");
+  if (!grip) { e.preventDefault(); return; }
+  const row = grip.closest(".row");
+  if (!row) { e.preventDefault(); return; }
+  dragRow = row;
+  dragId = row.dataset.id;
+  row.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  try { e.dataTransfer.setData("text/plain", dragId); } catch (_) {}
+});
+
+grid.addEventListener("dragover", e => {
+  e.preventDefault();
+  if (!dragId || !dragRow || !(e.target instanceof Element)) return;
+  const row = rowFromTarget(e.target);
+  if (!row || row.dataset.id === dragId) return;
+  e.dataTransfer.dropEffect = "move";
+  const r = row.getBoundingClientRect();
+  const before = e.clientY < r.top + r.height / 2;
+  row.classList.toggle("drop-before", before);
+  row.classList.toggle("drop-after", !before);
+});
+
+grid.addEventListener("dragleave", e => {
+  if (!(e.target instanceof Element)) return;
+  const row = e.target.closest(".row");
+  if (row) row.classList.remove("drop-before", "drop-after");
+});
+
+grid.addEventListener("drop", e => {
+  if (!dragId) return;
+  if (!(e.target instanceof Element)) return;
+  e.preventDefault();
+  const row = rowFromTarget(e.target);
+  if (row && row.dataset.id !== dragId) {
+    const s = sheet(state.current, prevMonthKey(state.current));
+    const from = s.labels.findIndex(l => l.id === dragId);
+    if (from !== -1) {
+      const moved = s.labels.splice(from, 1)[0];
+      let to = s.labels.findIndex(l => l.id === row.dataset.id);
+      if (to === -1) {
+        s.labels.splice(from, 0, moved);
+      } else {
+        const r = row.getBoundingClientRect();
+        const before = e.clientY < r.top + r.height / 2;
+        if (!before) to += 1;
+        s.labels.splice(to, 0, moved);
+      }
+      save();
+      render();
+    }
+  }
+  dragId = null;
+  dragRow = null;
+  clearDropHints();
+});
+
+grid.addEventListener("dragend", () => {
+  dragId = null;
+  dragRow = null;
+  clearDropHints();
+});
+
+// клик мимо строки закрывает редактирование названия
 document.addEventListener("click", e => {
   if (!editingId) return;
+  if (overlay.style.display === "flex") return; // открыта модалка — ничего не трогаем
+  if (!(e.target instanceof Element)) return;
   if (e.target.closest(".rowlabel") || e.target.closest(".handles")) return;
   commit();
 });
@@ -460,6 +689,7 @@ document.addEventListener("click", e => {
 document.getElementById("prev").addEventListener("click", () => shiftMonth(-1));
 document.getElementById("next").addEventListener("click", () => shiftMonth(1));
 function shiftMonth(dir) {
+  closeModal();
   if (editingId) { editingId = null; }
   const [y, m] = state.current.split("-").map(Number);
   let ny = y, nm = m + dir;
