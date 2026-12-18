@@ -55,6 +55,8 @@
     font-variant-numeric: tabular-nums;
   }
   .pct.full { color: #1a9c4b; }
+  /* среднее настроения в начале строки настроения */
+  .pct.avg { font-size: 15px; line-height: 1; }
 
   .handles {
     display: flex; align-items: center; justify-content: center;
@@ -213,6 +215,49 @@
     .row.drop-before { box-shadow: 0 -3px 0 0 #1a9c4b; }
     .row.drop-after  { box-shadow: 0  3px 0 0 #1a9c4b; }
 
+    /* ── строка настроения дня ── */
+    .rowlabel .mood-label {
+      font-size: 14px; cursor: default;
+    }
+    .cell .mood-emoji {
+      display: none;
+    }
+    .cell.has-mood .dot { border-color: #111; }
+    .cell.has-mood.weekend .dot { background: #fff; }
+    .cell.has-mood .mood-emoji { display: block; height: 26px; font-size: 18px; }
+
+    /* ── модалка настроения дня ── */
+    #mood-overlay {
+      display: none; position: fixed; inset: 0; z-index: 2000;
+      background: rgba(0, 0, 0, .35);
+      align-items: center; justify-content: center;
+    }
+    .mood-modal {
+      background: #fff; border-radius: 12px; padding: 18px;
+      width: 300px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+    }
+    .mood-modal .cm-title {
+      font-size: 14px; font-weight: 600; margin-bottom: 10px;
+    }
+    .mood-modal .mood-picker {
+      display: flex; gap: 6px; margin-bottom: 10px;
+    }
+    .mood-modal .mood-picker button {
+      font-size: 18px; line-height: 1; padding: 5px 8px;
+    }
+    .mood-modal .mood-picker button.selected {
+      border-color: #111; background: #f0f0f0;
+    }
+    .mood-modal input {
+      width: 100%; border: 1px solid #ccc; border-radius: 8px;
+      padding: 8px 10px; font: inherit; font-size: 14px;
+      outline: none;
+    }
+    .mood-modal input:focus { border-color: #111; }
+    .mood-modal .cm-btns { display: flex; gap: 8px; margin-top: 12px; }
+    .mood-modal .cm-btns button { flex: 1; font-size: 13px; padding: 7px 4px; }
+    #mood-remove { color: #d04545; }
+
     /* ── модалка комментария ── */
     #comment-overlay {
       display: none; position: fixed; inset: 0; z-index: 2000;
@@ -285,6 +330,20 @@
   </div>
 </div>
 
+<!-- ── модалка настроения дня ── -->
+<div id="mood-overlay">
+  <div class="mood-modal">
+    <div class="cm-title">Настроение дня</div>
+    <div class="mood-picker" id="mood-picker"></div>
+    <input id="mood-note" placeholder="Комментарий к дню">
+    <div class="cm-btns">
+      <button id="mood-save">Сохранить</button>
+      <button id="mood-remove">Очистить</button>
+      <button id="mood-cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
 <footer class="demo-footer">
   <code>git clone https://github.com/cyberlucky/bullet-sheet/</code>
 </footer>
@@ -302,6 +361,8 @@ const MONTHS = ["Январь","Февраль","Март","Апрель","Ма�
                 "Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 const DOW   = ["вс","пн","вт","ср","чт","пт","сб"];
 const KEY   = "bullet-sheet";
+const MOODS = ["\u{1F604}","\u{1F642}","\u{1F610}","\u{1F643}","\u{1F614}"];
+const MOOD_ID = "__mood";
 
 function monthKey(d) { return d.getFullYear() + "-" + (d.getMonth() + 1); }
 function uid() { return Math.random().toString(36).slice(2, 9); }
@@ -340,8 +401,10 @@ function sheet(mk, src) {
     const from = state.sheets[src];
     const labels = (from ? from.labels : [])
       .map(l => ({ id: uid(), text: l.text }));
-    state.sheets[mk] = { labels, cells: {} };
+    state.sheets[mk] = { labels, cells: {}, mood: {}, notes: {} };
   }
+  if (!state.sheets[mk].mood) state.sheets[mk].mood = {};
+  if (!state.sheets[mk].notes) state.sheets[mk].notes = {};
   return state.sheets[mk];
 }
 
@@ -362,6 +425,27 @@ function dotHtml(v) {
   if (v === undefined) return '<span class="dot"></span>';
   if (v === 1) return '<span class="dot"></span>';
   return '<span class="dot" title="' + escHtml(v) + '"><span class="mark"></span></span>';
+}
+
+/* кружок настроения: пустой или со смайликом */
+function moodDotHtml(v) {
+  if (!v) return '<span class="dot"></span>';
+  return '<span class="mood-emoji">' + v + '</span>';
+}
+
+/* среднее настроение за месяц: смайлик шкалы + точное значение в подсказке */
+function avgMoodHtml(s, n) {
+  const score = { "\u{1F604}":5, "\u{1F642}":4, "\u{1F610}":3, "\u{1F643}":2, "\u{1F614}":1 };
+  let sum = 0, cnt = 0;
+  for (let d = 1; d <= n; d++) {
+    const mv = s.mood[d];
+    if (mv && score[mv]) { sum += score[mv]; cnt++; }
+  }
+  if (!cnt) return '<div class="pct"></div>';
+  const avg = sum / cnt;
+  const emoji = MOODS[5 - Math.min(5, Math.max(1, Math.round(avg)))];
+  return '<div class="pct avg" title="Среднее настроение за месяц: ' +
+         avg.toFixed(1) + '">' + emoji + '</div>';
 }
 
 function paintCell(cell, s, id, day) {
@@ -437,6 +521,23 @@ function render() {
     }
   });
 
+  /* ── строка настроения дня ── */
+  html += '<div class="row" data-id="' + MOOD_ID + '">' +
+          avgMoodHtml(s, n) +
+          '<div class="handles"></div>' +
+          '<div class="rowlabel"><span class="mood-label">Настроение дня</span></div>' +
+          '</div>';
+  for (let d = 1; d <= n; d++) {
+    const w = new Date(y, m - 1, d).getDay();
+    const wk = (w === 0 || w === 6) ? " weekend" : "";
+    const tc = (d === today) ? " today-col" : "";
+    const mv = s.mood[d];
+    const mc = mv ? " has-mood" : "";
+    const tip = s.notes[d] ? ' title="' + escHtml(s.notes[d]) + '"' : "";
+    html += '<div class="cell' + mc + wk + tc + '" data-id="' + MOOD_ID +
+            '" data-day="' + d + '"' + tip + '>' + moodDotHtml(mv) + '</div>';
+  }
+
   html += '<div class="addrow"><button class="addbtn">+ Добавить</button></div>';
 
   grid.innerHTML = html;
@@ -503,6 +604,7 @@ grid.addEventListener("click", e => {
 
   const txt = e.target.closest(".text");
   if (txt) {
+    if (!txt.dataset.id) return;
     if (editingId && editingId !== txt.dataset.id) { editingId = null; }
     editingId = txt.dataset.id;
     render();
@@ -513,6 +615,7 @@ grid.addEventListener("click", e => {
   if (!cell) return;
   const s = sheet(state.current, prevMonthKey(state.current));
   const id = cell.dataset.id, day = cell.dataset.day;
+  if (id === MOOD_ID) { openMoodModal(Number(day)); return; }
   s.cells[id] = s.cells[id] || {};
   const cur = s.cells[id][day];
 
@@ -534,6 +637,7 @@ grid.addEventListener("contextmenu", e => {
   const cell = e.target.closest(".cell");
   if (!cell) return;
   e.preventDefault();
+  if (cell.dataset.id === MOOD_ID) { openMoodModal(Number(cell.dataset.day)); return; }
   openCommentModal(cell.dataset.id, cell.dataset.day);
 });
 
@@ -595,6 +699,78 @@ overlay.addEventListener("click", e => {
 modalInput.addEventListener("keydown", e => {
   if (e.key === "Enter") { e.preventDefault(); saveComment(); }
   if (e.key === "Escape") { e.preventDefault(); closeModal(); }
+});
+
+/* ── модалка настроения дня ── */
+const moodOverlay = document.getElementById("mood-overlay");
+const moodNote = document.getElementById("mood-note");
+const moodPicker = document.getElementById("mood-picker");
+let moodCtx = null;     // день, для которого открыта модалка
+let selectedMood = null;
+
+MOODS.forEach(m => {
+  const b = document.createElement("button");
+  b.textContent = m;
+  b.dataset.mood = m;
+  b.addEventListener("click", () => {
+    selectedMood = (selectedMood === m) ? null : m; // повторный клик — снять выбор
+    paintMoodPicker();
+  });
+  moodPicker.appendChild(b);
+});
+
+function paintMoodPicker() {
+  moodPicker.querySelectorAll("button").forEach(b =>
+    b.classList.toggle("selected", b.dataset.mood === selectedMood));
+}
+
+function openMoodModal(day) {
+  moodCtx = day;
+  const s = sheet(state.current, prevMonthKey(state.current));
+  selectedMood = s.mood[day] || null;
+  moodNote.value = s.notes[day] || "";
+  paintMoodPicker();
+  moodOverlay.style.display = "flex";
+  moodNote.focus();
+}
+
+function closeMoodModal() {
+  moodOverlay.style.display = "none";
+  moodCtx = null;
+}
+
+function saveMood() {
+  if (moodCtx === null) return;
+  const day = moodCtx;
+  const s = sheet(state.current, prevMonthKey(state.current));
+  if (selectedMood) s.mood[day] = selectedMood; else delete s.mood[day];
+  const note = moodNote.value.trim();
+  if (note) s.notes[day] = note; else delete s.notes[day];
+  save();
+  closeMoodModal();
+  render();
+}
+
+function clearMood() {
+  if (moodCtx === null) return;
+  const day = moodCtx;
+  const s = sheet(state.current, prevMonthKey(state.current));
+  delete s.mood[day];
+  delete s.notes[day];
+  save();
+  closeMoodModal();
+  render();
+}
+
+document.getElementById("mood-save").addEventListener("click", saveMood);
+document.getElementById("mood-remove").addEventListener("click", clearMood);
+document.getElementById("mood-cancel").addEventListener("click", closeMoodModal);
+moodOverlay.addEventListener("click", e => {
+  if (e.target === moodOverlay) closeMoodModal();
+});
+moodNote.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); saveMood(); }
+  if (e.key === "Escape") { e.preventDefault(); closeMoodModal(); }
 });
 
 /* ── drag and drop строк ── */
@@ -680,7 +856,7 @@ grid.addEventListener("dragend", () => {
 // клик мимо строки закрывает редактирование названия
 document.addEventListener("click", e => {
   if (!editingId) return;
-  if (overlay.style.display === "flex") return; // открыта модалка — ничего не трогаем
+  if (overlay.style.display === "flex" || moodOverlay.style.display === "flex") return;
   if (!(e.target instanceof Element)) return;
   if (e.target.closest(".rowlabel") || e.target.closest(".handles")) return;
   commit();
@@ -690,6 +866,7 @@ document.getElementById("prev").addEventListener("click", () => shiftMonth(-1));
 document.getElementById("next").addEventListener("click", () => shiftMonth(1));
 function shiftMonth(dir) {
   closeModal();
+  closeMoodModal();
   if (editingId) { editingId = null; }
   const [y, m] = state.current.split("-").map(Number);
   let ny = y, nm = m + dir;
