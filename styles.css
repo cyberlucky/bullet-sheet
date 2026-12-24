@@ -1,0 +1,275 @@
+* { box-sizing: border-box; }
+body {
+margin: 0;
+font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+background: #fafafa;
+color: #222;
+}
+header { padding: 16px 20px; max-width: 1100px; margin: 0 auto; }
+.nav { display: inline-flex; align-items: center; gap: 8px; margin-top: 65px;}
+.nav h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+button {
+border: 1px solid #ccc; background: #fff; border-radius: 8px;
+padding: 6px 12px; cursor: pointer; font-size: 14px;
+}
+button:hover { background: #f0f0f0; }
+.wrap { overflow-x: auto; padding: 0 20px 40px; scrollbar-width: none; }
+.wrap::-webkit-scrollbar { display: none; }
+#sheet {
+display: grid; gap: 4px;
+width: 100%;
+max-width: 1100px; margin: 0 auto;
+}
+.dayhead {
+text-align: center; font-size: 12px; color: #888;
+padding: 4px 0;
+}
+.dayhead.weekend { color: #d04545; }
+
+/* строка: ручка перетаскивания слева + белая плашка */
+.row {
+display: flex; align-items: center; gap: 6px;
+}
+.row .rowlabel { flex: 1; min-width: 0; }
+.pct {
+width: 40px; flex: none; text-align: right;
+font-size: 11px; font-weight: 600;
+color: #999;
+font-variant-numeric: tabular-nums;
+}
+.pct.full { color: #1a9c4b; }
+/* среднее настроения в начале строки настроения */
+.pct.avg { font-size: 15px; line-height: 1; }
+
+.handles {
+display: flex; align-items: center; justify-content: center;
+width: 14px; flex: none;
+visibility: hidden;
+}
+.row:hover .handles,
+.row.editing .handles { visibility: visible; }
+.handles button {
+border: none; background: none; padding: 3px 0;
+font-size: 13px; line-height: 1.1;
+color: #999; cursor: grab;
+}
+.handles button:active { cursor: grabbing; }
+.handles button:hover { color: #333; }
+
+.rowlabel {
+display: flex; align-items: center; gap: 4px;
+background: #fff; border: 1px solid #e4e4e4; border-radius: 8px;
+padding: 4px 8px; height: 44px;
+}
+.rowlabel .text {
+flex: 1; font-size: 14px; line-height: 1.4;
+cursor: text; min-width: 0; overflow-wrap: anywhere;
+white-space: pre-wrap;
+}
+.rowlabel .text.empty { color: #bbb; }
+.rowlabel input {
+display: none; border: none; outline: none; flex: 1;
+font-size: 14px; background: transparent; min-width: 0;
+}
+.rowlabel.editing input { display: block; }
+.rowlabel.editing .text { display: none; }
+.rowlabel .ok {
+display: none; border: none; background: none;
+color: #111; cursor: pointer; padding: 0 4px; font-size: 14px;
+}
+.rowlabel.editing .ok { display: block; }
+.rowlabel .del {
+visibility: hidden; border: none; background: none;
+color: #bbb; cursor: pointer; padding: 0 4px; font-size: 14px;
+}
+.rowlabel:hover:not(.editing) .del { visibility: visible; }
+.cell {
+display: flex; align-items: center; justify-content: center;
+height: 44px; cursor: pointer;
+overflow: hidden;
+}
+.cell .dot {
+width: 22px; height: 22px; border-radius: 50%;
+border: 2px solid #b9b9b9; background: #fff;
+transition: background .12s, border-color .12s;
+position: relative;
+}
+.cell:hover .dot { border-color: #333; }
+.cell.on .dot { background: #111; border-color: #111; }
+.cell.weekend .dot { background: #f4f4f4; }
+.cell.on.weekend .dot { background: #111; border-color: #111; }
+
+/* ── белая метка внутри чёрной точки: у ячейки есть комментарий ── */
+.cell .dot .mark {
+display: none;
+position: absolute; left: 50%; top: 50%;
+width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;
+border-radius: 50%; background: #fff;
+}
+.cell.has-comment .dot .mark { display: block; }
+
+.addrow { padding: 4px 8px; }
+.addrow button {
+border: 1px dashed #bbb; background: none;
+border-radius: 8px; padding: 8px 14px;
+font-size: 14px; color: #555; cursor: pointer;
+}
+.addrow button:hover { background: #f0f0f0; border-color: #888; color: #111; }
+/* ── высота названий по содержимому: строк может быть больше двух ── */
+.rowlabel {
+height: auto !important;
+max-height: none !important;
+min-height: 34px;          /* держит привычную высоту однострочной плашки */
+overflow: visible;
+}
+.rowlabel .text {
+max-height: none !important;
+overflow: visible;
+white-space: normal;
+word-break: break-word;    /* длинные слова без пробелов тоже переносятся */
+}
+.row {
+height: auto !important;
+max-height: none !important;
+overflow: visible;
+}
+.demo-header {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 14px 24px;
+  background: rgba(20, 16, 34, .7);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(140, 120, 255, .15);
+  z-index: 1000;
+}
+.demo-title {
+  color: #cfc4ff;
+  font-weight: 700;
+  text-decoration: none;
+  font-size: 15px;
+}
+.demo-subtitle { color: #8d84a8; font-size: 13px; }
+.demo-repo {
+  margin-left: auto;
+  color: #a89bff;
+  font-size: 13px;
+  text-decoration: none;
+  padding: 4px 12px;
+  border: 1px solid rgba(140, 120, 255, .35);
+  border-radius: 8px;
+}
+.demo-repo:hover { background: rgba(140, 120, 255, .12); }
+.demo-footer {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  padding: 10px 24px;
+  text-align: center;
+  color: #8d84a8;
+  font-size: 12px;
+  background: rgba(20, 16, 34, .7);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(140, 120, 255, .15);
+}
+.demo-footer code {
+  color: #cfc4ff;
+  background: rgba(140, 120, 255, .1);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+/* ── подсветка сегодняшнего дня ── */
+.dayhead {
+  position: sticky; top: 0; z-index: 1;
+  background: #fafafa;          /* под липкой шапкой не просвечивают кружки */
+}
+.dayhead.today { color: #111; font-weight: 700; }
+.dayhead.today span { color: #1a9c4b; }
+.cell.today-col { background: rgba(17, 17, 17, .05); border-radius: 6px; }
+.nav .io {
+  font-size: 13px; padding: 5px 10px; border-radius: 8px;
+  border: 1px solid #ddd; background: #fff; color: #555;
+}
+.nav .io:hover { background: #f0f0f0; color: #111; border-color: #bbb; }
+
+/* ── drag and drop ── */
+.row.dragging { opacity: .45; }
+.row.drop-before { box-shadow: 0 -3px 0 0 #1a9c4b; }
+.row.drop-after  { box-shadow: 0  3px 0 0 #1a9c4b; }
+
+/* ── строка настроения дня ── */
+.rowlabel .mood-label {
+  font-size: 14px; cursor: default;
+}
+.cell .mood-emoji {
+  display: none;
+}
+.cell.has-mood .dot { border-color: #111; }
+.cell.has-mood.weekend .dot { background: #fff; }
+.cell.has-mood .mood-emoji { display: block; height: 26px; font-size: 18px; }
+
+/* ── модалка настроения дня ── */
+#mood-overlay {
+  display: none; position: fixed; inset: 0; z-index: 2000;
+  background: rgba(0, 0, 0, .35);
+  align-items: center; justify-content: center;
+}
+.mood-modal {
+  background: #fff; border-radius: 12px; padding: 18px;
+  width: 300px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+}
+.mood-modal .cm-title {
+  font-size: 14px; font-weight: 600; margin-bottom: 10px;
+}
+.mood-modal .mood-picker {
+  display: flex; gap: 6px; margin-bottom: 10px;
+}
+.mood-modal .mood-picker button {
+  font-size: 18px; line-height: 1; padding: 5px 8px;
+}
+.mood-modal .mood-picker button.selected {
+  border-color: #111; background: #f0f0f0;
+}
+.mood-modal input {
+  width: 100%; border: 1px solid #ccc; border-radius: 8px;
+  padding: 8px 10px; font: inherit; font-size: 14px;
+  outline: none;
+}
+.mood-modal input:focus { border-color: #111; }
+.mood-modal .cm-btns { display: flex; gap: 8px; margin-top: 12px; }
+.mood-modal .cm-btns button { flex: 1; font-size: 13px; padding: 7px 4px; }
+#mood-remove { color: #d04545; }
+
+/* ── модалка комментария ── */
+#comment-overlay {
+  display: none; position: fixed; inset: 0; z-index: 2000;
+  background: rgba(0, 0, 0, .35);
+  align-items: center; justify-content: center;
+}
+.comment-modal {
+  background: #fff; border-radius: 12px; padding: 18px;
+  width: 300px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+}
+.comment-modal .cm-title {
+  font-size: 14px; font-weight: 600; margin-bottom: 10px;
+}
+.comment-modal input {
+  width: 100%; border: 1px solid #ccc; border-radius: 8px;
+  padding: 8px 10px; font: inherit; font-size: 14px;
+  outline: none;
+}
+.comment-modal input:focus { border-color: #111; }
+.comment-modal .cm-btns { display: flex; gap: 8px; margin-top: 12px; }
+.comment-modal .cm-btns button { flex: 1; font-size: 13px; padding: 7px 4px; }
+#comment-remove { color: #d04545; }
+
+#mobile-block {
+  display: none;
+  position: fixed; inset: 0; z-index: 9999;
+  background: #fafafa;
+  padding: 40px 24px;
+  text-align: center;
+}
+#mobile-block h2 { font-size: 20px; margin: 0 0 12px; }
+#mobile-block p  { font-size: 14px; color: #666; margin: 0; }
