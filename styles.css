@@ -1,98 +1,98 @@
 * { box-sizing: border-box; }
 body {
-margin: 0;
-font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-background: #fafafa;
-color: #222;
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #fafafa;
+  color: #222;
 }
 header { padding: 16px 20px; max-width: 1100px; margin: 0 auto; }
 .nav { display: inline-flex; align-items: center; gap: 8px; margin-top: 65px;}
 .nav h1 { font-size: 18px; margin: 0; white-space: nowrap; }
 button {
-border: 1px solid #ccc; background: #fff; border-radius: 8px;
-padding: 6px 12px; cursor: pointer; font-size: 14px;
+  border: 1px solid #ccc; background: #fff; border-radius: 8px;
+  padding: 6px 12px; cursor: pointer; font-size: 14px;
 }
 button:hover { background: #f0f0f0; }
 .wrap { overflow-x: auto; padding: 0 20px 40px; scrollbar-width: none; }
 .wrap::-webkit-scrollbar { display: none; }
 #sheet {
-display: grid; gap: 4px;
-width: 100%;
-max-width: 1100px; margin: 0 auto;
+  display: grid; gap: 4px;
+  width: 100%;
+  max-width: 1100px; margin: 0 auto;
 }
 .dayhead {
-text-align: center; font-size: 12px; color: #888;
-padding: 4px 0;
+  text-align: center; font-size: 12px; color: #888;
+  padding: 4px 0;
 }
 .dayhead.weekend { color: #d04545; }
 
 /* строка: ручка перетаскивания слева + белая плашка */
 .row {
-display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 6px;
 }
 .row .rowlabel { flex: 1; min-width: 0; }
 .pct {
-width: 40px; flex: none; text-align: right;
-font-size: 11px; font-weight: 600;
-color: #999;
-font-variant-numeric: tabular-nums;
+  width: 40px; flex: none; text-align: right;
+  font-size: 11px; font-weight: 600;
+  color: #999;
+  font-variant-numeric: tabular-nums;
 }
 .pct.full { color: #1a9c4b; }
 /* среднее настроения в начале строки настроения */
 .pct.avg { font-size: 15px; line-height: 1; }
 
 .handles {
-display: flex; align-items: center; justify-content: center;
-width: 14px; flex: none;
-visibility: hidden;
+  display: flex; align-items: center; justify-content: center;
+  width: 14px; flex: none;
+  visibility: hidden;
 }
 .row:hover .handles,
 .row.editing .handles { visibility: visible; }
 .handles button {
-border: none; background: none; padding: 3px 0;
-font-size: 13px; line-height: 1.1;
-color: #999; cursor: grab;
+  border: none; background: none; padding: 3px 0;
+  font-size: 13px; line-height: 1.1;
+  color: #999; cursor: grab;
 }
 .handles button:active { cursor: grabbing; }
 .handles button:hover { color: #333; }
 
 .rowlabel {
-display: flex; align-items: center; gap: 4px;
-background: #fff; border: 1px solid #e4e4e4; border-radius: 8px;
-padding: 4px 8px; height: 44px;
+  display: flex; align-items: center; gap: 4px;
+  background: #fff; border: 1px solid #e4e4e4; border-radius: 8px;
+  padding: 4px 8px; height: 44px;
 }
 .rowlabel .text {
-flex: 1; font-size: 14px; line-height: 1.4;
-cursor: text; min-width: 0; overflow-wrap: anywhere;
-white-space: pre-wrap;
+  flex: 1; font-size: 14px; line-height: 1.4;
+  cursor: text; min-width: 0; overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .rowlabel .text.empty { color: #bbb; }
 .rowlabel input {
-display: none; border: none; outline: none; flex: 1;
-font-size: 14px; background: transparent; min-width: 0;
+  display: none; border: none; outline: none; flex: 1;
+  font-size: 14px; background: transparent; min-width: 0;
 }
 .rowlabel.editing input { display: block; }
 .rowlabel.editing .text { display: none; }
 .rowlabel .ok {
-display: none; border: none; background: none;
-color: #111; cursor: pointer; padding: 0 4px; font-size: 14px;
+  display: none; border: none; background: none;
+  color: #111; cursor: pointer; padding: 0 4px; font-size: 14px;
 }
 .rowlabel.editing .ok { display: block; }
 .rowlabel .del {
-visibility: hidden; border: none; background: none;
-color: #bbb; cursor: pointer; padding: 0 4px; font-size: 14px;
+  visibility: hidden; border: none; background: none;
+  color: #bbb; cursor: pointer; padding: 0 4px; font-size: 14px;
 }
 .rowlabel:hover:not(.editing) .del { visibility: visible; }
 .cell {
-display: flex; align-items: center; justify-content: center;
-height: 44px; cursor: pointer;
-overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  height: 44px; cursor: pointer;
+  overflow: hidden;
 }
 .cell .dot {
-width: 22px; height: 22px; border-radius: 50%;
-border: 2px solid #b9b9b9; background: #fff;
-transition: background .12s, border-color .12s;
-position: relative;
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid #b9b9b9; background: #fff;
+  transition: background .12s, border-color .12s;
+  position: relative;
 }
 .cell:hover .dot { border-color: #333; }
 .cell.on .dot { background: #111; border-color: #111; }
@@ -101,37 +101,37 @@ position: relative;
 
 /* ── белая метка внутри чёрной точки: у ячейки есть комментарий ── */
 .cell .dot .mark {
-display: none;
-position: absolute; left: 50%; top: 50%;
-width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;
-border-radius: 50%; background: #fff;
+  display: none;
+  position: absolute; left: 50%; top: 50%;
+  width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%; background: #fff;
 }
 .cell.has-comment .dot .mark { display: block; }
 
 .addrow { padding: 4px 8px; }
 .addrow button {
-border: 1px dashed #bbb; background: none;
-border-radius: 8px; padding: 8px 14px;
-font-size: 14px; color: #555; cursor: pointer;
+  border: 1px dashed #bbb; background: none;
+  border-radius: 8px; padding: 8px 14px;
+  font-size: 14px; color: #555; cursor: pointer;
 }
 .addrow button:hover { background: #f0f0f0; border-color: #888; color: #111; }
 /* ── высота названий по содержимому: строк может быть больше двух ── */
 .rowlabel {
-height: auto !important;
-max-height: none !important;
-min-height: 34px;          /* держит привычную высоту однострочной плашки */
-overflow: visible;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 34px;          /* держит привычную высоту однострочной плашки */
+  overflow: visible;
 }
 .rowlabel .text {
-max-height: none !important;
-overflow: visible;
-white-space: normal;
-word-break: break-word;    /* длинные слова без пробелов тоже переносятся */
+  max-height: none !important;
+  overflow: visible;
+  white-space: normal;
+  word-break: break-word;    /* длинные слова без пробелов тоже переносятся */
 }
 .row {
-height: auto !important;
-max-height: none !important;
-overflow: visible;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible;
 }
 .demo-header {
   position: fixed;

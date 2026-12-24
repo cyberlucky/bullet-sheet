@@ -11,7 +11,17 @@ const MONTHS = ["Январь","Февраль","Март","Апрель","Ма�
                 "Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 const DOW   = ["вс","пн","вт","ср","чт","пт","сб"];
 const KEY   = "bullet-sheet";
-const MOODS = ["\u{1F604}","\u{1F642}","\u{1F610}","\u{1F643}","\u{1F614}"];
+/* ── Шкала настроений: от лучшего к худшему ── */
+const MOOD_GREAT = "\u{1F604}"; // 5 — отличный день
+const MOOD_GOOD  = "\u{1F642}"; // 4 — хороший день
+const MOOD_OK    = "\u{1F610}"; // 3 — обычный день
+const MOOD_MEH   = "\u{1F643}"; // 2 — так себе
+const MOOD_BAD   = "\u{1F614}"; // 1 — плохой день
+const MOODS = [MOOD_GREAT, MOOD_GOOD, MOOD_OK, MOOD_MEH, MOOD_BAD];
+/* Баллы настроений — для расчёта среднего за месяц */
+const MOOD_SCORES = {
+  [MOOD_GREAT]: 5, [MOOD_GOOD]: 4, [MOOD_OK]: 3, [MOOD_MEH]: 2, [MOOD_BAD]: 1
+};
 const MOOD_ID = "__mood";
 
 function monthKey(d) { return d.getFullYear() + "-" + (d.getMonth() + 1); }
@@ -45,6 +55,7 @@ let state = load();
 let editingId = null;
 let dragId = null;     // id строки, которую перетаскивают
 let dragRow = null;    // DOM-элемент перетаскиваемой строки
+let sortMode = "none";  // "none" | "desc" | "asc" — порядок строк на экране (сам список не трогаем)
 
 function sheet(mk, src) {
   if (!state.sheets[mk]) {
@@ -85,7 +96,7 @@ function moodDotHtml(v) {
 
 /* среднее настроение за месяц: смайлик шкалы + точное значение в подсказке */
 function avgMoodHtml(s, n) {
-  const score = { "\u{1F604}":5, "\u{1F642}":4, "\u{1F610}":3, "\u{1F643}":2, "\u{1F614}":1 };
+  const score = MOOD_SCORES;
   let sum = 0, cnt = 0;
   for (let d = 1; d <= n; d++) {
     const mv = s.mood[d];
@@ -93,7 +104,8 @@ function avgMoodHtml(s, n) {
   }
   if (!cnt) return '<div class="pct"></div>';
   const avg = sum / cnt;
-  const emoji = MOODS[5 - Math.min(5, Math.max(1, Math.round(avg)))];
+  const level = Math.min(5, Math.max(1, Math.round(avg))); // округлённый уровень 1..5
+  const emoji = MOODS[5 - level];
   return '<div class="pct avg" title="Среднее настроение за месяц: ' +
          avg.toFixed(1) + '">' + emoji + '</div>';
 }
@@ -131,13 +143,16 @@ function render() {
 
   }
 
-  s.labels.forEach(l => {
+  /* ── аналитика: сортировка строк по проценту заполненных точек ── */
+  const rows = s.labels.map(l => ({ l, pct: pctOf(s, l.id, n) }));
+  if (sortMode === "desc") rows.sort((a, b) => b.pct - a.pct); // по убыванию
+  if (sortMode === "asc")  rows.sort((a, b) => a.pct - b.pct); // по возрастанию
+  rows.forEach(({ l, pct }) => {
     const editing = l.id === editingId;
     const rowCls = "row" + (editing ? " editing" : "");
     const esc = escHtml(l.text);
     const textHtml = esc ? esc : '<span class="empty">добавить название…</span>';
 
-    const pct = pctOf(s, l.id, n);
     const pctCls = "pct" + (pct === 100 ? " full" : "");
     html += '<div class="' + rowCls + '" data-id="' + l.id + '">' +
             '<div class="' + pctCls + '">' + pct + '%</div>' +
@@ -580,5 +595,23 @@ function doImport() {
 
 document.getElementById("exportBtn").addEventListener("click", doExport);
 document.getElementById("importBtn").addEventListener("click", doImport);
+
+/* ── Аналитика: сортировка привычек по проценту выполнения ──
+   один клик — по убыванию, ещё один — по возрастанию, ещё один — обычный порядок */
+const analyticsBtn = document.getElementById("analyticsBtn");
+
+function paintAnalyticsBtn() {
+  if (sortMode === "desc") analyticsBtn.textContent = "Аналитика ↓";
+  else if (sortMode === "asc") analyticsBtn.textContent = "Аналитика ↑";
+  else analyticsBtn.textContent = "Аналитика";
+  analyticsBtn.classList.toggle("active", sortMode !== "none");
+}
+
+analyticsBtn.addEventListener("click", () => {
+  sortMode = sortMode === "none" ? "desc" : sortMode === "desc" ? "asc" : "none";
+  paintAnalyticsBtn();
+  render();
+});
+paintAnalyticsBtn();
 
 render();
