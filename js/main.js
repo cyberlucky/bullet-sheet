@@ -595,6 +595,8 @@ function doImport() {
 
 document.getElementById("exportBtn").addEventListener("click", doExport);
 document.getElementById("importBtn").addEventListener("click", doImport);
+/* ── Печать ── */
+document.getElementById("printBtn").addEventListener("click", () => window.print());
 
 /* ── Аналитика: сортировка привычек по проценту выполнения ──
    один клик — по убыванию, ещё один — по возрастанию, ещё один — обычный порядок */
