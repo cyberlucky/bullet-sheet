@@ -57,6 +57,13 @@ let dragId = null;     // id строки, которую перетаскива
 let dragRow = null;    // DOM-элемент перетаскиваемой строки
 let sortMode = "none";  // "none" | "desc" | "asc" — порядок строк на экране (сам список не трогаем)
 
+/* ── авто-переход на текущий месяц при загрузке ── */
+const todayMk = monthKey(new Date());
+if (state.current !== todayMk) {
+  state.current = todayMk;
+  save();
+}
+
 function sheet(mk, src) {
   if (!state.sheets[mk]) {
     const from = state.sheets[src];
