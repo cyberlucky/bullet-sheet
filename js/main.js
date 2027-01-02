@@ -24,6 +24,8 @@ const MOOD_SCORES = {
 };
 const MOOD_ID = "__mood";
 
+const PCT_ICONS = { fill: "", sum: "Σ = ", avg: "Ø = " };
+
 function monthKey(d) { return d.getFullYear() + "-" + (d.getMonth() + 1); }
 function uid() { return Math.random().toString(36).slice(2, 9); }
 function escHtml(v) {
@@ -68,7 +70,7 @@ function sheet(mk, src) {
   if (!state.sheets[mk]) {
     const from = state.sheets[src];
     const labels = (from ? from.labels : [])
-      .map(l => ({ id: uid(), text: l.text }));
+      .map(l => ({ id: uid(), text: l.text, mode: l.mode || "fill" }));
     state.sheets[mk] = { labels, cells: {}, mood: {}, notes: {} };
   }
   if (!state.sheets[mk].mood) state.sheets[mk].mood = {};
@@ -86,6 +88,45 @@ function prevMonthKey(mk) {
 function pctOf(s, id, n) {
   const filled = Object.keys(s.cells[id] || {}).length;
   return n ? Math.round(filled / n * 100) : 0;
+}
+/* числа из комментариев строки: ячейки, где есть число */
+function numComments(s, id) {
+  const cells = s.cells[id] || {};
+  const nums = [];
+  for (const d in cells) {
+    const v = cells[d];
+    if (v === 1 || v === undefined) continue;
+    const x = parseFloat(String(v).replace(",", "."));
+    if (!isNaN(x) && isFinite(x)) nums.push(x);
+  }
+  return nums;
+}
+
+/* 12500 -> "12500", 3.14159 -> "3,1" */
+function formatNum(v) {
+  return String(Math.round(v * 10) / 10).replace(".", ",");
+}
+
+/* ── режимы показателя строки: заполняемость / сумма / среднее ── */
+const PCT_MODES = ["fill", "sum", "avg"];
+const PCT_TITLES = {
+  fill: "Заполняемость за месяц · клик — сменить режим",
+  sum:  "Сумма чисел из комментариев · клик — сменить режим",
+  avg:  "Среднее чисел из комментариев · клик — сменить режим"
+};
+
+function rowStat(s, id, n, mode) {
+  if (mode === "sum" || mode === "avg") {
+    const nums = numComments(s, id);
+    if (!nums.length) return { text: "...", raw: -Infinity };
+    const sum = nums.reduce((a, b) => a + b, 0);
+    return mode === "sum"
+      ? { text: formatNum(sum), raw: sum }
+      : { text: formatNum(sum / nums.length), raw: sum / nums.length };
+  }
+  const filled = Object.keys(s.cells[id] || {}).length;
+  const p = n ? Math.round(filled / n * 100) : 0;
+  return { text: p + "%", raw: p };
 }
 
 /* содержимое ячейки: точка / точка с белой меткой-комментарием / пусто */
@@ -150,19 +191,22 @@ function render() {
 
   }
 
-  /* ── аналитика: сортировка строк по проценту заполненных точек ── */
-  const rows = s.labels.map(l => ({ l, pct: pctOf(s, l.id, n) }));
-  if (sortMode === "desc") rows.sort((a, b) => b.pct - a.pct); // по убыванию
-  if (sortMode === "asc")  rows.sort((a, b) => a.pct - b.pct); // по возрастанию
-  rows.forEach(({ l, pct }) => {
+  /* ── аналитика: сортировка по показателю в текущем режиме строки ── */
+  const rows = s.labels.map(l => ({ l, raw: rowStat(s, l.id, n, l.mode || "fill").raw }));
+  if (sortMode === "desc") rows.sort((a, b) => b.raw - a.raw);
+  if (sortMode === "asc")  rows.sort((a, b) => a.raw - b.raw);
+  rows.forEach(({ l }) => {
+    const mode = l.mode || "fill";
+    const st = rowStat(s, l.id, n, mode);
     const editing = l.id === editingId;
     const rowCls = "row" + (editing ? " editing" : "");
     const esc = escHtml(l.text);
     const textHtml = esc ? esc : '<span class="empty">добавить название…</span>';
 
-    const pctCls = "pct" + (pct === 100 ? " full" : "");
+    const pctCls = "pct pct-click" + (mode === "fill" && st.raw === 100 ? " full" : "");
     html += '<div class="' + rowCls + '" data-id="' + l.id + '">' +
-            '<div class="' + pctCls + '">' + pct + '%</div>' +
+            '<div class="' + pctCls + '" title="' + PCT_TITLES[mode] + '">' +
+            PCT_ICONS[mode] + ' ' + st.text + '</div>' +
             '<div class="handles">' +
             '<button class="grip" draggable="true" title="потянуть — изменить порядок">&#x2807;</button>' +
             '</div>' +
@@ -239,17 +283,33 @@ function updatePct(id) {
   const s = sheet(state.current, prevMonthKey(state.current));
   const [yy, mm] = state.current.split("-").map(Number);
   const n = new Date(yy, mm, 0).getDate();
+  const l = s.labels.find(x => x.id === id);
+  const mode = (l && l.mode) || "fill";
+  const st = rowStat(s, id, n, mode);
   const pctEl = grid.querySelector('.row[data-id="' + id + '"] .pct');
   if (pctEl) {
-    const p = pctOf(s, id, n);
-    pctEl.textContent = p + "%";
-    pctEl.classList.toggle("full", p === 100);
+    pctEl.textContent = st.text;
+    pctEl.title = PCT_TITLES[mode];
+    pctEl.classList.toggle("full", mode === "fill" && st.raw === 100);
   }
 }
 
 const grid = document.getElementById("sheet");
 
 grid.addEventListener("click", e => {
+  const pctEl = e.target.closest(".pct");
+  if (pctEl) {
+    const row = pctEl.closest(".row");
+    const s = sheet(state.current, prevMonthKey(state.current));
+    const l = row && s.labels.find(x => x.id === row.dataset.id);
+    if (l) {
+      l.mode = PCT_MODES[(PCT_MODES.indexOf(l.mode || "fill") + 1) % PCT_MODES.length];
+      save();
+      render();
+    }
+    return;
+  }
+
   const del = e.target.closest(".del");
   if (del) {
     const s = sheet(state.current, prevMonthKey(state.current));
